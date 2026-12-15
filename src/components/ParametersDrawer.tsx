@@ -237,6 +237,14 @@ export const ParametersDrawer: React.FC<ParametersDrawerProps> = ({
             This workbench applies zero client-side filtering or prompt rewriting. Upstream behavior depends on the model you choose: OpenRouter open-weight models (such as Dolphin or Hermes) and local Ollama models enforce minimal or no model-level refusals, whereas commercial APIs still apply their own model policies.
           </p>
         </div>
+
+        {/* Local Execution & Cloud Sync Info */}
+        <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800/80 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed space-y-1.5">
+          <p className="font-medium text-zinc-700 dark:text-zinc-300">Fast Local Storage & Cloud Sync</p>
+          <p>
+            The Android APK runs directly from bundled high-speed assets so it opens instantly without network delay or 404 errors. Use Google Sign-In to seamlessly sync your API keys and conversations to the cloud across phone and web.
+          </p>
+        </div>
       </div>
     </aside>
   );

@@ -1,23 +1,23 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-const liveWebsiteUrl =
-  process.env.CAPACITOR_SERVER_URL ||
-  'https://ais-pre-xxtkn3ngv3ps3fc5s4dqdl-77488152032.europe-west2.run.app';
+const serverUrl = process.env.CAPACITOR_SERVER_URL;
 
 const config: CapacitorConfig = {
   appId: 'com.openkey.studio',
   appName: 'OpenKey Studio',
   webDir: 'dist',
   server: {
-    url: liveWebsiteUrl,
+    ...(serverUrl && serverUrl.trim() ? { url: serverUrl.trim() } : {}),
     cleartext: true,
     androidScheme: 'https',
+    errorPath: 'index.html',
     allowNavigation: [
       'ais-pre-*.run.app',
       'ais-dev-*.run.app',
       '*.firebaseapp.com',
       'accounts.google.com',
       'github.com',
+      '*.github.com',
     ],
   },
   overrideUserAgent:

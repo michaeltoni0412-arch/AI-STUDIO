@@ -3,15 +3,16 @@
 	"appName": "OpenKey Studio",
 	"webDir": "dist",
 	"server": {
-		"url": "https://ais-pre-xxtkn3ngv3ps3fc5s4dqdl-77488152032.europe-west2.run.app",
 		"cleartext": true,
 		"androidScheme": "https",
+		"errorPath": "index.html",
 		"allowNavigation": [
 			"ais-pre-*.run.app",
 			"ais-dev-*.run.app",
 			"*.firebaseapp.com",
 			"accounts.google.com",
-			"github.com"
+			"github.com",
+			"*.github.com"
 		]
 	},
 	"overrideUserAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",

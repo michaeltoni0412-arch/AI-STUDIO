@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       server_url:
-        description: 'Live published website URL loaded by the Android app'
+        description: 'Optional live website URL (leave empty for fast offline bundled app)'
         required: false
-        default: 'https://ais-pre-xxtkn3ngv3ps3fc5s4dqdl-77488152032.europe-west2.run.app'
+        default: ''
 
 permissions:
   contents: write
@@ -43,7 +43,7 @@ jobs:
 
       - name: Sync Capacitor Android project
         env:
-          CAPACITOR_SERVER_URL: ${{ github.event.inputs.server_url || 'https://ais-pre-xxtkn3ngv3ps3fc5s4dqdl-77488152032.europe-west2.run.app' }}
+          CAPACITOR_SERVER_URL: ${{ github.event.inputs.server_url }}
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
