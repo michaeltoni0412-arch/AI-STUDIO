@@ -15,7 +15,7 @@ This repository includes `.github/workflows/build-apk.yml`, which compiles a rea
 4. Once the run finishes, scroll down to **Artifacts** and download **`openkey-studio-apk`**.
 5. Unzip the download to get **`openkey-studio-android.apk`**, transfer or download it on your Android phone, and tap it to install (allow *Install unknown apps* if prompted).
 
-The Android APK runs standalone—API keys and chats stay on your phone, and requests go straight to your chosen AI provider without needing a separate backend server.
+The Android APK connects directly to the live published OpenKey Studio web app so newly published features appear automatically without rebuilding the APK, and includes native access to list and transfer device app files one by one to GitHub alongside Google Sign-In cloud sync.
 
 ---
 

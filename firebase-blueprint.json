@@ -1,0 +1,272 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and workspace preferences scoped to the signed-in Google user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 320,
+          "description": "Verified Google account email address."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "User display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "User Google avatar URL."
+        },
+        "autoFailover": {
+          "type": "boolean",
+          "description": "Whether multi-key automatic failover is enabled."
+        },
+        "activeProfileId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Currently selected KeyProfile ID."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "light"],
+          "maxLength": 16,
+          "description": "Preferred UI color theme."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "autoFailover", "theme", "createdAt", "updatedAt"]
+    },
+    "KeyProfile": {
+      "title": "KeyProfile",
+      "description": "Saved AI provider API key and endpoint configuration owned by a single user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique profile identifier."
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Friendly display label for the key profile."
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openrouter",
+            "openai",
+            "anthropic",
+            "xai",
+            "groq",
+            "deepseek",
+            "together",
+            "mistral",
+            "gemini",
+            "ollama",
+            "custom"
+          ],
+          "maxLength": 32,
+          "description": "AI provider identifier."
+        },
+        "apiKey": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "User-supplied API key."
+        },
+        "baseUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Provider endpoint base URL."
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Selected model ID."
+        },
+        "rememberInBrowser": {
+          "type": "boolean",
+          "description": "Whether profile persists across sessions."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["id", "uid", "label", "provider", "apiKey", "baseUrl", "model", "rememberInBrowser", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Synced chat conversation metadata, system prompt, and sampling parameters owned by a user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Conversation ID."
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Conversation title."
+        },
+        "systemPrompt": {
+          "type": "string",
+          "maxLength": 12000,
+          "description": "System instructions for this conversation."
+        },
+        "params": {
+          "type": "object",
+          "description": "Sampling parameters map."
+        },
+        "messageCount": {
+          "type": "number",
+          "description": "Total number of messages in this conversation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["id", "uid", "title", "systemPrompt", "params", "messageCount", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual chat turn stored inside a user's conversation subcollection.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Message ID."
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "conversationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent conversation ID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "maxLength": 16,
+          "description": "Sender role."
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 100000,
+          "description": "Message text content."
+        },
+        "thinking": {
+          "type": "string",
+          "maxLength": 50000,
+          "description": "Optional reasoning trace text."
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Model ID used for assistant turn."
+        },
+        "provider": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Provider ID used for assistant turn."
+        },
+        "latencyMs": {
+          "type": "number",
+          "description": "Response latency in milliseconds."
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional error string if turn failed."
+        },
+        "clientCreatedAt": {
+          "type": "number",
+          "description": "Client ordering epoch in milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["id", "uid", "conversationId", "role", "content", "clientCreatedAt", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only Google account profile and preferences."
+    },
+    "/users/{userId}/keyProfiles/{profileId}": {
+      "schema": { "$ref": "#/entities/KeyProfile" },
+      "description": "Owner-only saved AI provider key profiles."
+    },
+    "/users/{userId}/conversations/{chatId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Owner-only synced conversations."
+    },
+    "/users/{userId}/conversations/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Owner-only messages belonging to a parent conversation."
+    }
+  }
+}

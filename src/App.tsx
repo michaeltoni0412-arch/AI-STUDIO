@@ -4,8 +4,10 @@ import {
   Check,
   Copy,
   Download,
+  GitBranch,
   ImagePlus,
   KeyRound,
+  LogIn,
   Menu,
   MessageSquarePlus,
   Moon,
@@ -19,12 +21,26 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import { AuthModal } from './components/AuthModal';
+import { GitHubHubModal } from './components/GitHubHubModal';
 import { KeySetupPanel, LOGO_IMAGE_URL, maskKeyTail } from './components/KeySetupPanel';
 import { MarkdownRenderer } from './components/MarkdownRenderer';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ParametersDrawer } from './components/ParametersDrawer';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { streamChatWithFallback } from './lib/directClient';
+import {
+  deleteConversationFromCloud,
+  deleteKeyProfileFromCloud,
+  ensureUserProfile,
+  fetchCloudConversations,
+  fetchCloudKeyProfiles,
+  saveConversationAndMessagesToCloud,
+  saveKeyProfileToCloud,
+  subscribeToAuth,
+  updateUserPrefsInCloud,
+} from './lib/firebase';
 import {
   DEFAULT_SAMPLING_PARAMS,
   SYSTEM_PRESETS,
@@ -46,6 +62,7 @@ const STORAGE_KEYS = {
   CONVERSATIONS: 'openkey_conversations_v1',
   ACTIVE_CHAT: 'openkey_active_chat_v1',
   THEME: 'openkey_theme_v1',
+  GITHUB_TOKEN: 'openkey_github_token_v1',
 };
 
 function createNewConversation(
@@ -237,6 +254,161 @@ export default function App() {
   const [chatSearch, setChatSearch] = useState('');
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
+  // Firebase Auth & Cloud Sync state
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [isCloudSyncing, setIsCloudSyncing] = useState(false);
+  const [fatalSyncError, setFatalSyncError] = useState<Error | null>(null);
+  const syncReadyUidRef = useRef<string | null>(null);
+
+  // GitHub Studio state
+  const [githubModalOpen, setGithubModalOpen] = useState(false);
+  const [githubInitialTab, setGithubInitialTab] = useState<'connect' | 'upload' | 'editor'>('upload');
+  const [githubToken, setGithubToken] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.GITHUB_TOKEN) || '';
+    } catch {
+      return '';
+    }
+  });
+
+  const handleSaveGitHubToken = (token: string) => {
+    setGithubToken(token);
+    try {
+      if (token.trim()) {
+        localStorage.setItem(STORAGE_KEYS.GITHUB_TOKEN, token.trim());
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.GITHUB_TOKEN);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  if (fatalSyncError) {
+    throw fatalSyncError;
+  }
+
+  const latestLocalRef = useRef({
+    theme,
+    autoFailover,
+    activeProfileId,
+    profiles,
+    conversations,
+  });
+  latestLocalRef.current = {
+    theme,
+    autoFailover,
+    activeProfileId,
+    profiles,
+    conversations,
+  };
+
+  useEffect(() => {
+    const unsubscribe = subscribeToAuth(async (user) => {
+      setAuthUser(user);
+      if (!user) {
+        syncReadyUidRef.current = null;
+        setIsCloudSyncing(false);
+        return;
+      }
+      if (!user.emailVerified) {
+        return;
+      }
+
+      setIsCloudSyncing(true);
+      const snapshot = latestLocalRef.current;
+      try {
+        const cloudPrefs = await ensureUserProfile(user, {
+          theme: snapshot.theme,
+          autoFailover: snapshot.autoFailover,
+          activeProfileId: snapshot.activeProfileId,
+        });
+        if (cloudPrefs.theme) setTheme(cloudPrefs.theme);
+        if (typeof cloudPrefs.autoFailover === 'boolean') {
+          setAutoFailover(cloudPrefs.autoFailover);
+        }
+
+        const [cloudProfiles, cloudChats] = await Promise.all([
+          fetchCloudKeyProfiles(user.uid),
+          fetchCloudConversations(user.uid),
+        ]);
+
+        // Merge API key profiles (cloud + local persistent)
+        const profileMap = new Map<string, KeyProfile>();
+        cloudProfiles.forEach((p) => profileMap.set(p.id, p));
+        for (const localProf of snapshot.profiles) {
+          if (!profileMap.has(localProf.id)) {
+            profileMap.set(localProf.id, localProf);
+            if (localProf.rememberInBrowser) {
+              void saveKeyProfileToCloud(user.uid, localProf).catch((err) => {
+                console.error('Profile cloud upload failed:', err);
+              });
+            }
+          }
+        }
+        const mergedProfiles = Array.from(profileMap.values());
+        setProfiles(mergedProfiles);
+        if (
+          cloudPrefs.activeProfileId &&
+          mergedProfiles.some((p) => p.id === cloudPrefs.activeProfileId)
+        ) {
+          setActiveProfileId(cloudPrefs.activeProfileId);
+        } else if (!snapshot.activeProfileId && mergedProfiles[0]) {
+          setActiveProfileId(mergedProfiles[0].id);
+        }
+
+        // Merge conversations (skip blank default tabs when cloud has real chats)
+        const chatMap = new Map<string, Conversation>();
+        cloudChats.forEach((c) => chatMap.set(c.id, c));
+        for (const localChat of snapshot.conversations) {
+          if (localChat.messages.length === 0) continue;
+          const existing = chatMap.get(localChat.id);
+          if (!existing || localChat.messages.length > existing.messages.length) {
+            chatMap.set(localChat.id, localChat);
+            void saveConversationAndMessagesToCloud(user.uid, localChat).catch((err) => {
+              console.error('Chat cloud upload failed:', err);
+            });
+          }
+        }
+        const mergedChats = Array.from(chatMap.values()).sort(
+          (a, b) => b.updatedAt - a.updatedAt
+        );
+        if (mergedChats.length > 0) {
+          setConversations(mergedChats);
+          setActiveChatId((curr) =>
+            mergedChats.some((c) => c.id === curr) ? curr : mergedChats[0].id
+          );
+        }
+
+        syncReadyUidRef.current = user.uid;
+      } catch (err) {
+        setFatalSyncError(err instanceof Error ? err : new Error(String(err)));
+      } finally {
+        setIsCloudSyncing(false);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!authUser || !authUser.emailVerified || syncReadyUidRef.current !== authUser.uid) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void updateUserPrefsInCloud(authUser.uid, {
+        displayName: authUser.displayName || undefined,
+        photoURL: authUser.photoURL || undefined,
+        autoFailover,
+        activeProfileId,
+        theme,
+      }).catch((err) => {
+        console.error('Failed to sync user preferences:', err);
+      });
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [authUser, autoFailover, activeProfileId, theme]);
+
   // Composer & Streaming state
   const [input, setInput] = useState('');
   const [pendingImages, setPendingImages] = useState<ChatImage[]>([]);
@@ -274,6 +446,11 @@ export default function App() {
       return [profile, ...prev];
     });
     setActiveProfileId(profile.id);
+    if (authUser && authUser.emailVerified && profile.rememberInBrowser) {
+      void saveKeyProfileToCloud(authUser.uid, profile).catch((err) => {
+        console.error('Failed to save API profile to cloud:', err);
+      });
+    }
   };
 
   const handleDeleteProfile = (id: string) => {
@@ -284,6 +461,11 @@ export default function App() {
       }
       return filtered;
     });
+    if (authUser && authUser.emailVerified) {
+      void deleteKeyProfileFromCloud(authUser.uid, id).catch((err) => {
+        console.error('Failed to delete API profile from cloud:', err);
+      });
+    }
   };
 
   // Conversation handlers
@@ -315,6 +497,11 @@ export default function App() {
       }
       return remaining;
     });
+    if (authUser && authUser.emailVerified) {
+      void deleteConversationFromCloud(authUser.uid, id).catch((err) => {
+        console.error('Failed to delete chat from cloud:', err);
+      });
+    }
   };
 
   const handleClearAllChats = () => {
@@ -322,6 +509,15 @@ export default function App() {
       setConfirmClearAll(true);
       setTimeout(() => setConfirmClearAll(false), 3500);
       return;
+    }
+    if (authUser && authUser.emailVerified) {
+      conversations.forEach((c) => {
+        if (c.messages.length > 0) {
+          void deleteConversationFromCloud(authUser.uid, c.id).catch((err) => {
+            console.error('Failed to delete chat from cloud:', err);
+          });
+        }
+      });
     }
     const fresh = createNewConversation();
     setConversations([fresh]);
@@ -397,7 +593,11 @@ export default function App() {
   };
 
   // Core send + SSE stream runner
-  const runCompletion = async (chatSnapshot: Conversation, historyMessages: ChatMessage[]) => {
+  const runCompletion = async (
+    chatSnapshot: Conversation,
+    historyMessages: ChatMessage[],
+    extraSystemNote?: string
+  ) => {
     if (!activeProfile) {
       setKeyModalOpen(true);
       return;
@@ -501,7 +701,9 @@ export default function App() {
             apiKey: currentProfile.apiKey,
             baseUrl: currentProfile.baseUrl,
             model: currentProfile.model,
-            systemPrompt: chatSnapshot.systemPrompt,
+            systemPrompt: extraSystemNote
+              ? `${chatSnapshot.systemPrompt}\n\n${extraSystemNote}`.trim()
+              : chatSnapshot.systemPrompt,
             params: chatSnapshot.params,
             messages: sanitizedHistory,
           },
@@ -576,12 +778,31 @@ export default function App() {
           'No response received from the provider. Check your API key, model ID, and endpoint URL.';
       }
       const elapsedMs = Math.round(performance.now() - startedAt);
+      const finishedChat: Conversation = {
+        ...chatSnapshot,
+        title: derivedTitle,
+        updatedAt: Date.now(),
+        messages: messagesWithPlaceholder.map((m) =>
+          m.id === assistantMsgId
+            ? {
+                ...m,
+                model: usedProfile.model,
+                content: accumulatedContent,
+                thinking: accumulatedThinking,
+                usage: finalUsage,
+                error: streamError,
+                latencyMs: elapsedMs,
+              }
+            : m
+        ),
+      };
       setConversations((prev) =>
         prev.map((c) => {
           if (c.id !== chatSnapshot.id) return c;
           return {
             ...c,
-            updatedAt: Date.now(),
+            title: derivedTitle,
+            updatedAt: finishedChat.updatedAt,
             messages: c.messages.map((m) =>
               m.id === assistantMsgId
                 ? {
@@ -598,19 +819,109 @@ export default function App() {
           };
         })
       );
+      if (!userAborted && authUser && authUser.emailVerified) {
+        void saveConversationAndMessagesToCloud(authUser.uid, finishedChat).catch((err) => {
+          console.error('Failed to sync conversation to cloud:', err);
+        });
+      }
       setIsStreaming(false);
       abortControllerRef.current = null;
     }
   };
 
-  const handleSend = async (overridePrompt?: string) => {
-    if (isStreaming || !activeChat) return;
+  const handleAskAIRewriteFile = async (opts: {
+    repoFullName: string;
+    branch: string;
+    filePath: string;
+    currentContent: string;
+    instruction: string;
+  }): Promise<string> => {
     if (!activeProfile) {
       setKeyModalOpen(true);
-      return;
+      throw new Error('Connect an AI API key first to use AI file editing.');
     }
+
+    const controller = new AbortController();
+    let output = '';
+    let errorMsg = '';
+
+    await streamChatWithFallback(
+      {
+        provider: activeProfile.provider,
+        apiKey: activeProfile.apiKey,
+        baseUrl: activeProfile.baseUrl,
+        model: activeProfile.model,
+        systemPrompt:
+          'You are a senior software engineer editing a file in a GitHub repository. Return ONLY the complete updated file content. Do NOT add explanations, commentary, or surrounding markdown code fences unless the target file itself is Markdown.',
+        params: {
+          temperature: 0.2,
+          topP: 0.95,
+          maxTokens: 8192,
+          frequencyPenalty: 0,
+          presencePenalty: 0,
+          stream: true,
+        },
+        messages: [
+          {
+            role: 'user',
+            content: `Repository: ${opts.repoFullName} (branch: ${opts.branch})\nFile path: ${opts.filePath}\nRequested edit: ${opts.instruction}\n\nCurrent file content:\n${opts.currentContent}`,
+          },
+        ],
+      },
+      controller.signal,
+      (event) => {
+        if (event.type === 'delta' && typeof event.text === 'string') {
+          output += event.text;
+        } else if (event.type === 'error' && event.error) {
+          errorMsg = event.error;
+        }
+      }
+    );
+
+    if (!output.trim()) {
+      throw new Error(errorMsg || 'AI returned an empty response while editing the file.');
+    }
+
+    let cleaned = output.trim();
+    if (!opts.filePath.toLowerCase().endsWith('.md')) {
+      cleaned = cleaned.replace(/^```[a-zA-Z0-9_-]*\r?\n/, '').replace(/\r?\n```$/, '');
+    }
+    return cleaned;
+  };
+
+  const handleSend = async (overridePrompt?: string) => {
+    if (isStreaming || !activeChat) return;
     const text = (overridePrompt ?? input).trim();
     if (!text && pendingImages.length === 0) return;
+
+    const wantsDeviceAppsUpload =
+      /\b(upload|transfer|push|send|put|export)\b.*\b(app|apps|apk|folder|file|files|device|phone)\b.*\bgithub\b|\bgithub\b.*\b(upload|transfer|phone|device|installed\s+app)\b|\b(show|open|list)\b.*\b(apps?\s+on\s+(my\s+)?(phone|device))\b/i.test(
+        text
+      );
+    const wantsGitHubEditor =
+      /\b(edit|modify|update|fix|browse|open)\b.*\b(files?|code|repo)\b.*\bgithub\b|\bgithub\b.*\b(editor|edit\s+file)\b/i.test(
+        text
+      );
+
+    let extraSystemNote: string | undefined;
+    if (wantsDeviceAppsUpload) {
+      setGithubInitialTab('upload');
+      setGithubModalOpen(true);
+      extraSystemNote =
+        '[Context: The OpenKey Studio GitHub Device Uploader & File Editor window has just opened on the Device Apps & Upload tab. In the Android APK it lists installed device apps to tap and transfer files one by one to GitHub; in web browsers it provides folder, .apk/.zip package, and multi-file pickers.]';
+    } else if (wantsGitHubEditor) {
+      setGithubInitialTab('editor');
+      setGithubModalOpen(true);
+      extraSystemNote =
+        '[Context: The OpenKey Studio GitHub Device Uploader & File Editor window has just opened on the Edit GitHub Files tab so the user can browse, AI-edit, and commit files directly to GitHub.]';
+    }
+
+    if (!activeProfile) {
+      if (!wantsDeviceAppsUpload && !wantsGitHubEditor) {
+        setKeyModalOpen(true);
+      }
+      return;
+    }
 
     const userMessage: ChatMessage = {
       id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -625,7 +936,7 @@ export default function App() {
       setInput('');
       setPendingImages([]);
     }
-    await runCompletion(activeChat, nextMessages);
+    await runCompletion(activeChat, nextMessages, extraSystemNote);
   };
 
   const handleStopStreaming = () => {
@@ -906,8 +1217,21 @@ export default function App() {
             </button>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <PWAInstallButton />
+
+            <button
+              type="button"
+              onClick={() => {
+                setGithubInitialTab('upload');
+                setGithubModalOpen(true);
+              }}
+              title="GitHub Device Uploader & File Editor"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <GitBranch className="w-3.5 h-3.5 text-orange-500" />
+              <span className="hidden sm:inline">GitHub</span>
+            </button>
 
             <button
               type="button"
@@ -929,6 +1253,27 @@ export default function App() {
             >
               <KeyRound className="w-3.5 h-3.5" />
               <span>API Keys</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              title={authUser ? `Signed in as ${authUser.email}` : 'Sign in or Sign up with Google'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {authUser?.photoURL ? (
+                <img
+                  src={authUser.photoURL}
+                  alt={authUser.displayName || 'Account'}
+                  referrerPolicy="no-referrer"
+                  className="w-4 h-4 rounded-full object-cover"
+                />
+              ) : (
+                <LogIn className="w-3.5 h-3.5 text-orange-500" />
+              )}
+              <span className="hidden md:inline">
+                {authUser ? authUser.displayName?.split(' ')[0] || 'Account' : 'Sign In'}
+              </span>
             </button>
           </div>
         </header>
@@ -1311,6 +1656,22 @@ export default function App() {
           />
         </div>
       )}
+
+      <AuthModal
+        user={authUser}
+        isOpen={authModalOpen}
+        isSyncing={isCloudSyncing}
+        onClose={() => setAuthModalOpen(false)}
+      />
+
+      <GitHubHubModal
+        isOpen={githubModalOpen}
+        initialTab={githubInitialTab}
+        githubToken={githubToken}
+        onSaveGitHubToken={handleSaveGitHubToken}
+        onAskAIRewriteFile={handleAskAIRewriteFile}
+        onClose={() => setGithubModalOpen(false)}
+      />
 
       <OfflineIndicator />
     </div>

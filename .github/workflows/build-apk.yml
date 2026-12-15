@@ -5,6 +5,11 @@ on:
     branches: [main, master]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      server_url:
+        description: 'Live published website URL loaded by the Android app'
+        required: false
+        default: 'https://ais-pre-xxtkn3ngv3ps3fc5s4dqdl-77488152032.europe-west2.run.app'
 
 permissions:
   contents: write
@@ -37,6 +42,8 @@ jobs:
           npm run build
 
       - name: Sync Capacitor Android project
+        env:
+          CAPACITOR_SERVER_URL: ${{ github.event.inputs.server_url || 'https://ais-pre-xxtkn3ngv3ps3fc5s4dqdl-77488152032.europe-west2.run.app' }}
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
