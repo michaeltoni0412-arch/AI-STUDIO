@@ -1,0 +1,11 @@
+{
+	"appId": "com.openkey.studio",
+	"appName": "OpenKey Studio",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"allowMixedContent": true
+	}
+}

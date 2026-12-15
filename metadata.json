@@ -1,0 +1,6 @@
+{
+  "name": "OpenKey Studio",
+  "description": "Bring-your-own-key multi-provider AI workbench supporting OpenRouter, OpenAI, Anthropic, xAI, Groq, DeepSeek, Gemini, and custom OpenAI-compatible endpoints with full system prompt and parameter control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
