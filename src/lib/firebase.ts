@@ -109,7 +109,10 @@ export async function signInWithGoogleAccount(): Promise<User | null> {
     const code = (err as { code?: string })?.code || '';
     if (
       code === 'auth/popup-blocked' ||
-      code === 'auth/operation-not-supported-in-this-environment'
+      code === 'auth/popup-closed-by-user' ||
+      code === 'auth/cancelled-popup-request' ||
+      code === 'auth/operation-not-supported-in-this-environment' ||
+      code === 'auth/unauthorized-domain'
     ) {
       await signInWithRedirect(auth, googleProvider);
       return null;

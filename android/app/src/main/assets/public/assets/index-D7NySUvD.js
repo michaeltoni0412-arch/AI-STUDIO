@@ -50370,7 +50370,7 @@ async function signInWithGoogleAccount() {
 		return (await signInWithPopup(auth, googleProvider)).user;
 	} catch (err) {
 		const code = err?.code || "";
-		if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+		if (code === "auth/popup-blocked" || code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/operation-not-supported-in-this-environment" || code === "auth/unauthorized-domain") {
 			await signInWithRedirect(auth, googleProvider);
 			return null;
 		}
