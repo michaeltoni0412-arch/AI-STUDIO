@@ -283,33 +283,41 @@ export const GitHubHubModal: React.FC<GitHubHubModalProps> = ({
     cancelTransferRef.current = false;
     setIsTransferring(true);
 
-    for (let i = 0; i < uploadQueue.length; i += 1) {
+    const queueItems = uploadQueue.map((item, index) => ({ item, index }));
+    const batchSize = 6;
+
+    for (let i = 0; i < queueItems.length; i += batchSize) {
       if (cancelTransferRef.current) break;
-      const item = uploadQueue[i];
+      const batch = queueItems.slice(i, i + batchSize);
 
-      setTransferStates((prev) =>
-        prev.map((s, idx) => (idx === i ? { ...s, status: 'uploading' } : s))
+      await Promise.all(
+        batch.map(async ({ item, index }) => {
+          if (cancelTransferRef.current) return;
+          setTransferStates((prev) =>
+            prev.map((s, idx) => (idx === index ? { ...s, status: 'uploading' } : s))
+          );
+
+          try {
+            const b64 = await item.getBase64();
+            await upsertGitHubFile(githubToken, {
+              owner: selectedRepo.owner.login,
+              repo: selectedRepo.name,
+              path: item.path,
+              branch,
+              contentBase64: b64,
+              message: `Upload ${item.path} from OpenKey Studio`,
+            });
+            setTransferStates((prev) =>
+              prev.map((s, idx) => (idx === index ? { ...s, status: 'done' } : s))
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Upload failed';
+            setTransferStates((prev) =>
+              prev.map((s, idx) => (idx === index ? { ...s, status: 'error', error: msg } : s))
+            );
+          }
+        })
       );
-
-      try {
-        const b64 = await item.getBase64();
-        await upsertGitHubFile(githubToken, {
-          owner: selectedRepo.owner.login,
-          repo: selectedRepo.name,
-          path: item.path,
-          branch,
-          contentBase64: b64,
-          message: `Upload ${item.path} from OpenKey Studio`,
-        });
-        setTransferStates((prev) =>
-          prev.map((s, idx) => (idx === i ? { ...s, status: 'done' } : s))
-        );
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Upload failed';
-        setTransferStates((prev) =>
-          prev.map((s, idx) => (idx === i ? { ...s, status: 'error', error: msg } : s))
-        );
-      }
     }
 
     setIsTransferring(false);
@@ -802,7 +810,7 @@ export const GitHubHubModal: React.FC<GitHubHubModalProps> = ({
                           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold cursor-pointer"
                         >
                           <Upload className="w-3.5 h-3.5" />
-                          <span>Transfer One by One to GitHub</span>
+                          <span>⚡ Transfer High-Speed to GitHub</span>
                         </button>
                       )}
                     </div>

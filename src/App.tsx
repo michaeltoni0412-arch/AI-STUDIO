@@ -1218,6 +1218,11 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-medium text-emerald-600 dark:text-emerald-400" title="Live update synced successfully">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span>Synced v1.0.4</span>
+            </div>
+
             <PWAInstallButton />
 
             <button

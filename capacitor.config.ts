@@ -1,13 +1,10 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-const serverUrl = process.env.CAPACITOR_SERVER_URL;
-
 const config: CapacitorConfig = {
   appId: 'com.openkey.studio',
   appName: 'OpenKey Studio',
   webDir: 'dist',
   server: {
-    ...(serverUrl && serverUrl.trim() ? { url: serverUrl.trim() } : {}),
     cleartext: true,
     androidScheme: 'https',
     errorPath: 'index.html',
